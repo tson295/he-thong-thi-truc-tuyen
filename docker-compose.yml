@@ -1,0 +1,75 @@
+# 4 server tự host: nginx + 2 backend + redis. Cách chạy dễ nhất: ./run.sh (xem README).
+# PostgreSQL: mặc định container `postgres` (profile local-db, run.sh tự bật khi DATABASE_URL trỏ @postgres:),
+# hoặc PostgreSQL ngoài như Supabase khi DATABASE_URL trong .env trỏ ra ngoài.
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  env_file: .env
+  environment: &backend-env
+    REDIS_URL: redis://redis:6379/0
+    DB_POOL_SIZE: "3"               # Supabase session pooler giới hạn số kết nối: 2 instance × (3 + 3)
+  volumes:
+    - ./logs:/srv/logs              # log tích hợp giả lập (email, đẩy điểm sang hệ thống đào tạo)
+  depends_on:
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+    interval: 10s
+    timeout: 3s
+    retries: 3
+
+services:
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    depends_on:
+      - be1
+      - be2
+
+  be1:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: be1
+
+  be2:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: be2
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["local-db"]
+    environment:
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: thi
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "thi"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  redis-data:
+  pg-data:

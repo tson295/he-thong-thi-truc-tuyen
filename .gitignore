@@ -1,0 +1,11 @@
+.env
+logs/
+__pycache__/
+.venv/
+.pytest_cache/
+node_modules/
+dist/
+.env.tmp
+
+# Tài liệu nhóm (slide, đặc tả, script) có họ tên + MSSV thành viên — chưa đưa lên repo công khai
+docs/
